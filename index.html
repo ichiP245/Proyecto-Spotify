@@ -183,6 +183,7 @@ details.f .menu label{display:flex;gap:6px;align-items:center;font-size:14px;col
     <div id="tabnote" class="empty hidden">Esta pestaña usa tus playlists, que vienen en el otro zip de Spotify: <b>“Datos de la cuenta”</b> (Account data, archivo <code>Playlist1.json</code>).<br>Pedilo en spotify.com → Cuenta → Privacidad y subilo junto con el historial extendido.</div>
     <div class="grid" id="grid"></div>
     <p class="note" style="margin-top:18px">Tip: pasá el mouse por cualquier gráfico para ver el detalle y usá el ícono de cámara (arriba a la derecha del gráfico) para bajarlo como imagen. Cada panel tiene un botón “Tabla”. Las fechas y horas están en la zona horaria de tu dispositivo.</p>
+    <p class="note" style="margin-top:8px">Proyecto personal con fines educativos, sin fines comerciales. No está afiliado a Spotify ni respaldado por Spotify; “Spotify” es una marca de Spotify AB. Tus datos se procesan solo en tu navegador.</p>
   </section>
 </div>
 
@@ -263,8 +264,9 @@ function parsePlaylists(obj){
   }
 }
 
+let IGNORED=[]; const MAX_JSON=200e6;
 async function readFiles(files){
-  const ext=[],leg=[]; DROPPED=0; PLAYLISTS=[]; PL_ALBUMS=0;
+  const ext=[],leg=[]; DROPPED=0; PLAYLISTS=[]; PL_ALBUMS=0; IGNORED=[];
   const handleJson=(name,text)=>{
     let arr; try{arr=JSON.parse(text);}catch(e){return;}
     if(/playlist/i.test(name)){ if(arr&&Array.isArray(arr.playlists)) parsePlaylists(arr); return; }
@@ -273,13 +275,17 @@ async function readFiles(files){
     else if('endTime' in arr[0]) parseLegacy(arr,leg);
   };
   const okName=n=>(/streaminghistory|streaming_history|playlist/i.test(n.split('/').pop()))&&!/video/i.test(n)&&!/__MACOSX/.test(n)&&/\.json$/i.test(n);
+  // Los archivos solo se leen como texto/datos: nada se ejecuta. Lo que no es .zip o .json se ignora y se avisa.
   for(const f of files){
     setStatus('Leyendo '+f.name+'…');
     if(/\.zip$/i.test(f.name)){
-      const zip=await JSZip.loadAsync(f);
+      let zip; try{ zip=await JSZip.loadAsync(f); }catch(e){ IGNORED.push(f.name+' (no es un zip válido)'); continue; }
       const entries=Object.values(zip.files).filter(e=>!e.dir&&okName(e.name));
-      for(const e of entries){ setStatus('Leyendo '+e.name.split('/').pop()+'…'); handleJson(e.name,await e.async('string')); await new Promise(r=>setTimeout(r));}
-    } else if(/\.json$/i.test(f.name)){ handleJson(f.name,await f.text()); }
+      for(const e of entries){
+        // tope por archivo: los JSON reales de Spotify pesan pocos MB; uno gigante colgaría la pestaña
+        const size=e._data&&e._data.uncompressedSize; if(size>MAX_JSON){ IGNORED.push(e.name.split('/').pop()+' (demasiado grande)'); continue; } setStatus('Leyendo '+e.name.split('/').pop()+'…'); handleJson(e.name,await e.async('string')); await new Promise(r=>setTimeout(r));}
+    } else if(/\.json$/i.test(f.name)){ if(f.size>MAX_JSON) IGNORED.push(f.name+' (demasiado grande)'); else handleJson(f.name,await f.text()); }
+    else IGNORED.push(f.name+' (no es .zip ni .json)');
   }
   HAS.legacy=!ext.length;
   return ext.length?ext:leg;
@@ -289,11 +295,12 @@ async function loadFromFiles(files){
   try{
     setStatus('Procesando…');
     const rows=await readFiles([...files]);
-    if(!rows.length) throw new Error('No encontré historial de reproducciones en esos archivos. Buscá archivos llamados Streaming_History_Audio_*.json o StreamingHistory*.json dentro del zip.');
+    const ign=IGNORED.length?' Se ignoró: '+IGNORED.join(', ')+'.':'';
+    if(!rows.length) throw new Error('No encontré historial de reproducciones en esos archivos. Subí el .zip que te manda Spotify (adentro tiene archivos Streaming_History_Audio_*.json o StreamingHistory*.json).'+ign);
     const seen=new Set(); ALL=[];
     for(const r of rows){const k=r.t+'|'+(r.uri||r.track||r.episode)+'|'+r.ms; if(seen.has(k))continue; seen.add(k); ALL.push(r);}
     ALL.sort((a,b)=>a.t-b.t);
-    startApp(DROPPED?`${fmtInt(ALL.length)} reproducciones cargadas (${fmtInt(DROPPED)} registros sin metadata omitidos).`:`${fmtInt(ALL.length)} reproducciones cargadas.`);
+    startApp((DROPPED?`${fmtInt(ALL.length)} reproducciones cargadas (${fmtInt(DROPPED)} registros sin metadata omitidos).`:`${fmtInt(ALL.length)} reproducciones cargadas.`)+ign);
   }catch(e){ setStatus(e.message||String(e),true); }
 }
 function setStatus(t,err){const s=$('status'); s.textContent=t; s.className=err?'err':'';}
