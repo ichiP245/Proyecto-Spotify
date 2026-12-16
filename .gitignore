@@ -1,0 +1,14 @@
+# Datos personales de Spotify: nunca se suben
+*.zip
+Streaming_History*.json
+StreamingHistory*.json
+Playlist*.json
+Userdata.json
+Identity.json
+Spotify Extended Streaming History/
+Spotify Account Data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
