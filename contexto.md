@@ -18,7 +18,8 @@ App donde cada persona sube el `.zip` de datos que le da Spotify y obtiene gráf
 - **Saltos:** salteado = `reason_end === 'fwdbtn'` (botón siguiente). El campo `skipped` no se usa: en historiales viejos viene siempre en false y recién es confiable desde 2022. Los paneles y KPIs de saltos ignoran el filtro de duración mínima.
 - **Formatos:** Extended streaming history (`Streaming_History_Audio_*.json`, campo `ts`) y Account data (`StreamingHistory_music_*` / `StreamingHistory_podcast_*`, campo `endTime`; `Playlist*.json`). Si hay Extended, se ignora el historial del Account data. Se descartan los archivos de video y los registros sin track ni episodio (se informa cuántos). Se deduplica por `t|uri|ms`.
 - **Zona horaria:** siempre la del dispositivo.
-- **Estética:** paleta del skill dataviz (azul `#257de0` para series, rampa azul para el heatmap, slots categóricos para playlists), modo claro/oscuro automático, gráficos estáticos (sin zoom ni pan; solo hover y botón de descarga) y vista de tabla en cada panel.
+- **Estética:** inspirada en Spotify, solo modo oscuro. Fondo `#121212` con degradé verde arriba, tarjetas `#181818` sin borde, acento `#1ed760` con texto negro, botones y pestañas tipo píldora, tipografía Helvetica/Arial (peso 700 como máximo: con 800 Windows usa Arial Black). Series en `#1db954`, rampa verde para el heatmap y 8 colores categóricos para playlists validados con el skill dataviz sobre `#181818`. No se usa el logo de Spotify. Gráficos estáticos (solo hover y botón de descarga) y vista de tabla en cada panel.
+- **Marca:** las guías de Spotify (developer.spotify.com, sección Design) piden que las apps de terceros no incluyan "Spotify" en el nombre. El nombre actual no lo cumple; está pendiente decidir si se cambia.
 - **Umbrales:** son constantes con nombre y los avisos se arman según los datos cargados, sin años ni fechas hardcodeados:
   - `SLOPE_MIN_DIAS=30`: años con menos días se omiten del ranking año a año.
   - `WARM_MESES=2`: los primeros meses del historial se omiten en Descubrimiento y Artistas nuevos.
@@ -36,7 +37,7 @@ App donde cada persona sube el `.zip` de datos que le da Spotify y obtiene gráf
   - **Playlists:** horas o reproducciones por playlist y mes. Es un estimado: cruza tema + artista con `Playlist1.json` desde la fecha en que se agregó. Se excluyen las playlists que son un solo álbum. Si no se subió el Account data, la pestaña muestra un aviso en vez de un gráfico vacío.
 - **Paneles eliminados a pedido:** plataformas, países, % salteados por mes y cómo terminan las reproducciones. Países se sacó porque `conn_country` es el país de la conexión según la IP, no dónde estaba la persona: escalas, eSIM, VPN y reproducciones offline dan países inesperados.
 - **Pie de página:** proyecto personal educativo, sin fines comerciales, no afiliado a Spotify.
-- **Probado** con Playwright con un Extended real (~84k reproducciones, 9 años) y con un Account data real: carga en ~6 s, ninguna pestaña vacía y sin errores de consola. Falta probarlo en celular.
+- **Probado** con Playwright con un Extended real (~84k reproducciones, 9 años) y con un Account data real: carga en ~6 s, ninguna pestaña vacía y sin errores de consola. También probado a 390 px de ancho (simulado); falta un celular real.
 
 ### Qué archivo del zip se usa para qué
 - Extended: `Streaming_History_Audio_*.json` es todo el historial (sin video).
