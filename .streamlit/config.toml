@@ -1,0 +1,19 @@
+# Streamlit lo busca en la raíz del repo: por eso no está dentro de streamlit_app/
+[theme]
+base = "dark"
+primaryColor = "#1ed760"
+backgroundColor = "#121212"
+secondaryBackgroundColor = "#242424"
+textColor = "#ffffff"
+blueBackgroundColor = "#242424"   # avisos
+blueTextColor = "#ffffff"
+font = "'Helvetica Neue', Helvetica, Arial, sans-serif"
+baseRadius = "8px"
+buttonRadius = "full"
+
+[theme.sidebar]
+backgroundColor = "#000000"
+secondaryBackgroundColor = "#242424"
+
+[browser]
+gatherUsageStats = false

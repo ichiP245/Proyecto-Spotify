@@ -10,7 +10,7 @@ App donde cada persona sube el `.zip` de datos que le da Spotify y obtiene gráf
 
 ## Decisiones tomadas
 - **HTML client-side como versión principal:** el zip se procesa en el navegador, sin subir nada a un servidor. Importa porque el archivo trae IP y otros datos personales. Se publica en GitHub Pages.
-- **Streamlit como versión paralela:** más cómodo para iterar en Python, pero los datos viajan al servidor donde corra. Se puede usar en local (`streamlit run app.py`) o en Streamlit Community Cloud, que necesita el repo en GitHub.
+- **Streamlit como versión paralela:** más cómodo para iterar en Python, pero los datos viajan al servidor donde corra. Se puede usar en local (`python -m streamlit run streamlit_app/app.py`, desde la raíz) o en Streamlit Community Cloud, que necesita el repo en GitHub.
 - **Librerías dentro del HTML:** cargarlas desde CDN falló al usarlo. JSZip y `plotly.js-cartesian-dist-min@2.35.2` están inlineados, así que `index.html` es un solo archivo de ~1,5 MB que funciona sin internet. Ese bundle de Plotly solo trae bar, scatter y heatmap. Para otros tipos (pie, treemap, sankey) hay que cambiar de bundle.
 - **Privacidad:** nunca se usan ni se muestran `ip_addr` / `ip_addr_decrypted` ni `username`. La página no hace ninguna conexión de red.
 - **Archivos subidos:** solo se leen `.zip` y `.json`, como datos (nada se ejecuta). Lo demás se ignora con aviso; también un zip inválido o un JSON de más de 200 MB.
@@ -43,18 +43,27 @@ App donde cada persona sube el `.zip` de datos que le da Spotify y obtiene gráf
 - Extended: `Streaming_History_Audio_*.json` es todo el historial (sin video).
 - Account data: `StreamingHistory_music_*.json` y `StreamingHistory_podcast_*.json` (último año, solo si no hay Extended) y `Playlist*.json` (pestaña Playlists). El resto del zip no se lee.
 
+## Estado actual del Streamlit
+- Mismos filtros, pestañas, paneles y umbrales que el HTML. Comparado panel por panel contra el HTML con los mismos zips (Extended + Account data, y Account data solo) y 4 combinaciones de filtros: todos los números coinciden.
+- **Si se cambia un cálculo, hay que cambiarlo en las dos versiones** (`docs/src/index.src.html` y `streamlit_app/analisis.py`).
+- **Diferencias con el HTML:** los filtros van en la barra lateral; en el ranking año a año el artista se elige en un desplegable (no con el mouse); el CSV se baja desde cualquier tabla; la imagen resumen es un gráfico de Plotly que se baja con el botón de cámara.
+- **Privacidad:** los datos viven en `st.session_state`, uno por persona. No usar `st.cache_data` con los datos: ese caché se comparte entre sesiones. La IP y el usuario se descartan al leer el archivo.
+- Solo se calcula la pestaña elegida. Probado con Streamlit 1.68, pandas 2.3 y plotly 7.2.
+
 ## Archivos
-- `src/index.src.html`: **el archivo a editar.** Código propio; las librerías se cargan desde `src/vendor/`.
-- `src/vendor/`: `jszip.min.js` y `plotly-cartesian.min.js`.
-- `build.py`: genera `index.html` inlineando `src/vendor/*.js`. Correr `python build.py` después de cada cambio.
-- `index.html`: la app completa en un solo archivo. Se genera con `build.py`; no se edita a mano. Es lo que sirve GitHub Pages.
-- `app.py`: versión Streamlit. **Desactualizada** respecto del HTML.
-- `requirements.txt`: `streamlit>=1.40`, `pandas>=2.1`, `plotly>=5.20`.
+- `docs/`: **versión HTML.** Se llama así porque GitHub Pages solo puede publicar la raíz del repo o una carpeta `docs/`.
+  - `docs/src/index.src.html`: el archivo a editar. `docs/src/vendor/`: `jszip.min.js` y `plotly-cartesian.min.js`.
+  - `docs/build.py`: genera `docs/index.html` inlineando las librerías. Correr `python docs/build.py` después de cada cambio.
+  - `docs/index.html`: la app completa en un solo archivo. No se edita a mano.
+- `streamlit_app/`: **versión Streamlit.**
+  - `app.py`: la interfaz. `datos.py`: lee el zip. `analisis.py`: los cálculos (solo pandas, sirve también en un notebook). `graficos.py`: las figuras de Plotly.
+  - `requirements.txt`: Streamlit Community Cloud lo busca en la carpeta de `app.py`.
+- `.streamlit/config.toml`: tema de Streamlit. Tiene que estar en la raíz.
 - `.gitignore`: excluye `*.zip` y los JSON de datos de Spotify. Los datos personales nunca se suben al repo.
 
 ## Qué falta
-1. Activar GitHub Pages (Settings → Pages → rama main, carpeta root).
-2. Pasar todo a Streamlit. `app.py` está desactualizado, y con plotly 7.x hay que revisar compatibilidad.
+1. Activar GitHub Pages (Settings → Pages → rama main, carpeta `/docs`).
+2. Publicar el Streamlit, si se quiere (Community Cloud, archivo principal `streamlit_app/app.py`).
 3. Cuando llegue un Account data nuevo: probar los dos zips juntos.
 4. Ideas no hechas: cómo arrancás los temas (`reason_start`), escucha offline y sesión privada (`incognito_mode`).
 

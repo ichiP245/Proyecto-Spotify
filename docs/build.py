@@ -1,7 +1,7 @@
 """Arma index.html (un solo archivo, sin dependencias) a partir de src/index.src.html.
 
 Reemplaza cada <script src="vendor/..."></script> por el contenido del archivo.
-Uso: python build.py
+Uso: python docs/build.py
 """
 import re
 from pathlib import Path

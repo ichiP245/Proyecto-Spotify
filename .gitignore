@@ -12,3 +12,4 @@ Spotify Account Data/
 __pycache__/
 *.pyc
 .venv/
+.streamlit/secrets.toml
