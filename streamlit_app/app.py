@@ -55,11 +55,12 @@ def zona_horaria() -> str:
 st.title("My Own Wrapped")
 st.markdown("Subí tu historial de Spotify y explorá tus escuchas como nunca antes.")
 
-subidos = st.file_uploader("Tu .zip de Spotify (podés más de un .zip)", type=["zip", "json"], accept_multiple_files=True)
+subidos = st.file_uploader("Tu .zip de Spotify (podés subir más de uno)", type=["zip", "json"], accept_multiple_files=True)
 if subidos:
     st.session_state.pop("ejemplo", None)
 elif st.session_state.get("ejemplo"):
-    if st.button("Salir de los datos de ejemplo"):
+    # vuelve a la pantalla inicial, lista para subir los zips
+    if st.button("Limpiar datos de ejemplo", icon=":material/close:", type="primary"):
         del st.session_state["ejemplo"]
         st.rerun()
 elif st.button("Probar con datos de ejemplo"):
@@ -70,16 +71,19 @@ fuente = tuple(u.file_id for u in subidos) if subidos else "ejemplo" if st.sessi
 if fuente is None:
     for k in ("historial", "fuente"):
         st.session_state.pop(k, None)
-    st.info("**PASO A PASO PARA OBTENER LOS DATOS:**"
-            "\n\n¿Cómo pido mis datos a Spotify? Desde Spotify Web:\n"
-            "**Cuenta** → **Seguridad y Privacidad** → **Privacidad de la cuenta** → **Descarga tus datos** → "
-            "Hacer click en **Datos de tu cuenta** (también puede aparecer como *Account Data*) e"
-            " **Historial de reproducción extendido** (*Extended Streaming History*) → **Solicitar datos** → Esperar a que llegue el mail de Spotify con la confirmación →"
-            "Hacer click en **Descargar** (*Download*) → Se descargan los zips → Subirlos a esta app.\n\n"
-            "Para este proyecto sirve tanto el **Extended streaming history** (trae todo tu historial) o el **Account data** (trae último año y tus playlists)."
-            "Se recomienda subir AMBOS zips para tener un análisis más completo, pero con uno solo alcanza para ver tus escuchas."
-            "Los 'Datos de tu cuenta' (Account Data) tardan unos 5 días."
-            "El 'Historial de reproducción extendido' (Extended Streaming History) tarda hasta 30 días.")
+    st.info("**Paso a paso para obtener los datos**\n\n"
+            "¿Cómo pido mis datos a Spotify? Desde Spotify Web:\n"
+            "1. Entrá a **Cuenta** → **Seguridad y privacidad** → **Privacidad de la cuenta** → **Descarga tus datos**.\n"
+            "2. Hacé click en **Datos de tu cuenta** (también puede aparecer como *Account Data*) y en "
+            "**Historial de reproducción extendido** (*Extended Streaming History*).\n"
+            "3. Tocá **Solicitar datos**.\n"
+            "4. Esperá a que llegue el mail de Spotify con la confirmación.\n"
+            "5. Hacé click en **Descargar** (*Download*): se descargan los zips.\n"
+            "6. Subilos a esta app.\n\n"
+            "Para este proyecto sirve tanto el **Extended streaming history** (trae todo tu historial) como el **Account data** "
+            "(trae el último año y tus playlists). Se recomienda subir **ambos** zips para tener un análisis más completo, "
+            "pero con uno solo alcanza para ver tus escuchas. Los «Datos de tu cuenta» (Account Data) tardan unos 5 días; "
+            "el «Historial de reproducción extendido» (Extended Streaming History), hasta 30 días.")
     st.caption("El archivo viaja al servidor donde corre la app (si la corrés en tu compu, es tu compu). "
                "Se procesa en memoria y no se guarda en disco.")
     st.stop()
@@ -106,8 +110,8 @@ else:
                + (f" {gr.entero(h.omitidos)} registros sin metadata omitidos." if h.omitidos else "")
                + (f" Se ignoró: {', '.join(h.ignorados)}." if h.ignorados else ""))
 if h.solo_cuenta:
-    st.info("Subiste el «Account data» (último año). No trae álbumes, plataformas ni saltos, así que esos paneles no aparecen. "
-            "Con el «Extended streaming history» tenés todo tu historial y esos datos.")
+    st.info("Subiste el «Account data» (último año). No trae álbumes, plataformas ni saltos, así que no aparecen el top de álbumes, "
+            "el filtro de plataformas ni el % de temas salteados. Con el «Extended streaming history» tenés todo tu historial y esos datos.")
 if h.sin_video:
     st.info("No vinieron los archivos de video del historial extendido (`Streaming_History_Video_*.json`), así que no se "
             "cuentan los podcasts que escuchaste en formato video ni los videoclips. Los minutos pueden dar menos que en el Wrapped. "
@@ -399,6 +403,6 @@ pestana = st.segmented_control("Sección", ["Tops", "Horarios", "Descubrimientos
 
 st.caption(f"Fechas y horas en la zona horaria de tu dispositivo ({zona_horaria()}). En esta versión los datos se procesan en la "
            "memoria del servidor donde corre la app y no se guardan en disco. Si querés que nada salga de tu dispositivo, usá la versión HTML.")
-st.caption("Proyecto personal con fines educativos, sin fines comerciales. Autor: Isidro Perasso. Para consultas comunicarse a "
+st.caption("Proyecto personal con fines educativos, sin fines comerciales. Autor: Isidro Perasso. Para consultas, escribí a "
            "iperasso@itba.edu.ar. No está afiliado a Spotify ni respaldado por Spotify; "
-           "“Spotify” es una marca de Spotify AB.")
+           "«Spotify» es una marca de Spotify AB.")
