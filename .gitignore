@@ -13,3 +13,6 @@ __pycache__/
 *.pyc
 .venv/
 .streamlit/secrets.toml
+
+# Notas de trabajo (solo locales)
+contexto.md
