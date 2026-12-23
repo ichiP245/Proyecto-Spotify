@@ -9,7 +9,6 @@ import pandas as pd
 
 HORA_MS = 3.6e6
 WARM_MESES = 2          # meses iniciales del historial que se omiten (ahí todo cuenta como nuevo)
-SKIP_MIN = 15           # reproducciones mínimas para el ranking de salteados
 VIDA_MIN = 15           # reproducciones mínimas para vida útil y abandonados
 ABANDONO_DIAS = 90
 LOOP_GAP = pd.Timedelta(minutes=30)
@@ -216,19 +215,10 @@ def abandonados(df, n):
     return g[g["hace"] >= ABANDONO_DIAS].sort_values("plays", ascending=False, kind="stable").head(n).reset_index(drop=True)
 
 
-# ---------- otros ----------
-def mas_salteados(df_saltos, n):
-    g = musica(df_saltos).groupby("artist", sort=False)["skip"].agg(["mean", "size"])
-    return (100 * g.loc[g["size"] >= SKIP_MIN, "mean"]).sort_values(ascending=False, kind="stable").head(n)
-
-
-def unicos(df, vista, n):
-    """vista: 'temas_artista', 'temas_anio' o 'artistas_anio'."""
+def canciones_por_artista(df, n):
+    """Los n artistas de los que escuchaste más canciones distintas."""
     d = musica(df)
-    d = d[d["track"].notna()]
-    if vista == "temas_artista":
-        return d.groupby("artist", sort=False)["tema"].nunique().sort_values(ascending=False, kind="stable").head(n)
-    return d.groupby("anio")["tema" if vista == "temas_anio" else "artist"].nunique()
+    return d[d["track"].notna()].groupby("artist", sort=False)["tema"].nunique().sort_values(ascending=False, kind="stable").head(n)
 
 
 # ---------- playlists ----------

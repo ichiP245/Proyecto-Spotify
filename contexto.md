@@ -1,4 +1,4 @@
-# Spotify Explorer: contexto para continuar en Claude Code
+# My Own Wrapped: contexto para continuar en Claude Code
 
 ## Objetivo
 App donde cada persona sube el `.zip` de datos que le da Spotify y obtiene gráficos y análisis de su historial de escucha que no aparecen en el Wrapped, con filtros y métricas a elección. Es un proyecto personal, con fines educativos y sin fines comerciales.
@@ -16,16 +16,23 @@ App donde cada persona sube el `.zip` de datos que le da Spotify y obtiene gráf
 - **Archivos subidos:** solo se leen `.zip` y `.json`, como datos (nada se ejecuta). Lo demás se ignora con aviso; también un zip inválido o un JSON de más de 200 MB.
 - **Duración mínima:** por defecto una reproducción cuenta si dura ≥ 30 s (como Wrapped). Es configurable (0, 5, 30, 60, 120 s).
 - **Saltos:** salteado = `reason_end === 'fwdbtn'` (botón siguiente). El campo `skipped` no se usa: en historiales viejos viene siempre en false y recién es confiable desde 2022. Los paneles y KPIs de saltos ignoran el filtro de duración mínima.
-- **Formatos:** Extended streaming history (`Streaming_History_Audio_*.json`, campo `ts`) y Account data (`StreamingHistory_music_*` / `StreamingHistory_podcast_*`, campo `endTime`; `Playlist*.json`). Si hay Extended, se ignora el historial del Account data. Se descartan los archivos de video y los registros sin track ni episodio (se informa cuántos). Se deduplica por `t|uri|ms`.
+- **Archivos de video:** del Extended también se leen los `Streaming_History_Video_*.json`. Ahí están los podcasts que se reproducen como video y los videoclips; cada registro trae episodio o tema, así que se clasifica igual que el audio (en el zip real: 367 episodios y 525 temas, ninguno ambiguo ni repetido con el audio). Con eso, los minutos de 2026 dan igual en el Extended y en el Account data. Si hay Extended pero no vienen sus archivos de video, se muestra un aviso.
+- **Formatos:** Extended streaming history (`Streaming_History_Audio_*.json`, campo `ts`) y Account data (`StreamingHistory_music_*` / `StreamingHistory_podcast_*`, campo `endTime`; `Playlist*.json`). Si hay Extended, se ignora el historial del Account data. Se descartan los registros sin track ni episodio (se informa cuántos). Se deduplica por `t|uri|ms`.
 - **Zona horaria:** siempre la del dispositivo.
 - **Estética:** inspirada en Spotify, solo modo oscuro. Fondo `#121212` con degradé verde arriba, tarjetas `#181818` sin borde, acento `#1ed760` con texto negro, botones y pestañas tipo píldora, tipografía Helvetica/Arial (peso 700 como máximo: con 800 Windows usa Arial Black). Series en `#1db954`, rampa verde para el heatmap y 8 colores categóricos para playlists validados con el skill dataviz sobre `#181818`. No se usa el logo de Spotify. Gráficos estáticos (solo hover y botón de descarga) y vista de tabla en cada panel.
-- **Marca:** las guías de Spotify (developer.spotify.com, sección Design) piden que las apps de terceros no incluyan "Spotify" en el nombre. El nombre actual no lo cumple; está pendiente decidir si se cambia.
+- **Nombre:** My Own Wrapped (decidido en dic. 2026, sabiendo que la guía de Spotify desaconseja usar sus marcas en el nombre de apps de terceros).
 - **Umbrales:** son constantes con nombre y los avisos se arman según los datos cargados, sin años ni fechas hardcodeados:
   - `SLOPE_MIN_DIAS=30`: años con menos días se omiten del ranking año a año.
   - `WARM_MESES=2`: los primeros meses del historial se omiten en Descubrimiento y Artistas nuevos.
   - `VIDA_MIN=15`, `ABANDONO_DIAS=90`, `LOOP_GAP` 30 min, obsesiones con `OBS_WEEKS=4`, `OBS_SHARE=.5` y `OBS_MIN=10`.
 
-## Estado actual del HTML
+## Estado actual (HTML y Streamlit iguales)
+- **Fechas:** además de la barra con dos manijas, hay dos campos de fecha exacta (Desde / Hasta) sincronizados con la barra y con «Período». Una fecha fuera del historial se ajusta al borde; si «desde» queda después de «hasta», se corre la otra.
+- **Por defecto:** «Solo música». No hay selector para ocultar paneles ni botones/desplegables de «Ver como tabla».
+- **Pestañas:** Tops (artistas, temas, álbumes y artistas con más canciones distintas en 2×2; podcasts abajo si hay; ranking año a año), Horarios, Descubrimientos (temas repetidos en un día, días seguidos, loops, obsesiones, fidelidad, descubrimiento, artistas nuevos, vida útil, abandonados) y Playlists. Las tablas de Descubrimientos son fijas y muestran el Top N.
+- Se sacaron la pestaña Otros, «Artistas que más salteás» y el panel personalizado.
+
+## Estado anterior del HTML (histórico)
 - **KPIs:** minutos, horas, reproducciones, artistas únicos, temas únicos, días con actividad, % de días con actividad, promedio por día activo, racha más larga, día más intenso, % salteados y % en aleatorio.
 - **Botón "Descargar resumen como imagen":** PNG de 1080×1350 dibujado en canvas; respeta los filtros.
 - **Filtros:** período, contenido, duración mínima, métrica, granularidad, top N, plataformas (se oculta si hay una sola), búsqueda y barra de rango de fechas con dos manijas.

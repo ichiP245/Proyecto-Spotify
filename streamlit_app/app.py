@@ -1,10 +1,12 @@
-"""Spotify Explorer (Streamlit): la interfaz.
+"""My Own Wrapped (Streamlit): la interfaz.
 
 Correr desde la raíz del repo:  python -m streamlit run streamlit_app/app.py
 
 datos.py lee el zip, analisis.py calcula y graficos.py dibuja. Los datos viven en la memoria de la sesión de cada
 persona (no se usa st.cache_data, que se comparte entre sesiones) y no se escriben en disco.
 """
+import re
+import unicodedata
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -15,7 +17,7 @@ import analisis as an
 import graficos as gr
 from datos import cargar, con_hora_local, ejemplo
 
-st.set_page_config(page_title="Spotify Explorer", page_icon="🎧", layout="wide")
+st.set_page_config(page_title="My Own Wrapped", page_icon="🎧", layout="wide")
 st.html("""<style>
 .stApp{background:linear-gradient(#1d5a35,#121212 380px) no-repeat #121212}
 header[data-testid=stHeader]{background:transparent}
@@ -38,15 +40,7 @@ GRANOS = {"Día": ("dia", "%d/%m/%Y"), "Semana": ("semana", "semana del %d/%m/%Y
 DURACIONES = {0: "Cualquier duración", 5: "≥ 5 s", 30: "≥ 30 s (como Wrapped)", 60: "≥ 60 s", 120: "≥ 2 min"}
 PERIODOS = {"Todo": None, "Este año": "anio", "Últimos 12 meses": 365, "Últimos 90 días": 90, "Últimos 30 días": 30, "Personalizado": None}
 TIPOS = {"Música y podcasts": None, "Solo música": "music", "Solo podcasts": "podcast"}
-PANELES = {
-    "Tops": ["Top artistas", "Top temas", "Top álbumes", "Top podcasts", "Ranking año a año", "Más repetidos en un día",
-             "Días seguidos con un tema", "Temas en loop"],
-    "Horarios": ["Día × hora", "Por hora del día", "Por día de la semana", "Evolución en el tiempo"],
-    "Evolución": ["Obsesiones", "Fidelidad a tu top", "Descubrimiento", "Artistas nuevos", "Vida útil", "Abandonados"],
-    "Otros": ["Artistas que más salteás", "Panel personalizado"],
-    "Playlists": ["Playlists mes a mes"],
-}
-FECHA = st.column_config.DateColumn(format="DD/MM/YYYY")
+MARKDOWN = re.compile(r"([\\`*_{}\[\]<>()#+\-.!|~$])")   # st.table lee Markdown en las celdas: se escapa
 
 
 def zona_horaria() -> str:
@@ -58,10 +52,10 @@ def zona_horaria() -> str:
 
 
 # ---------- carga ----------
-st.title("Spotify Explorer")
-st.markdown("Subí tu historial de Spotify y armá tus propios gráficos y análisis.")
+st.title("My Own Wrapped")
+st.markdown("Subí tu historial de Spotify y explorá tus escuchas como nunca antes.")
 
-subidos = st.file_uploader("Tu .zip de Spotify (podés subir varios juntos)", type=["zip", "json"], accept_multiple_files=True)
+subidos = st.file_uploader("Tu .zip de Spotify (podés más de un .zip)", type=["zip", "json"], accept_multiple_files=True)
 if subidos:
     st.session_state.pop("ejemplo", None)
 elif st.session_state.get("ejemplo"):
@@ -76,10 +70,17 @@ fuente = tuple(u.file_id for u in subidos) if subidos else "ejemplo" if st.sessi
 if fuente is None:
     for k in ("historial", "fuente"):
         st.session_state.pop(k, None)
-    st.info("Sirve el **Extended streaming history** (recomendado: trae todo tu historial) o el **Account data** "
-            "(último año y tus playlists).\n\n¿Cómo lo pido? Spotify → Cuenta → Privacidad → «Descargar tus datos». "
-            "El Extended tarda hasta 30 días.")
-    st.caption("En esta versión el archivo viaja al servidor donde corre la app (si la corrés en tu compu, es tu compu). "
+    st.info("**PASO A PASO PARA OBTENER LOS DATOS:**"
+            "\n\n¿Cómo pido mis datos a Spotify? Desde Spotify Web:\n"
+            "**Cuenta** → **Seguridad y Privacidad** → **Privacidad de la cuenta** → **Descarga tus datos** → "
+            "Hacer click en **Datos de tu cuenta** (también puede aparecer como *Account Data*) e"
+            " **Historial de reproducción extendido** (*Extended Streaming History*) → **Solicitar datos** → Esperar a que llegue el mail de Spotify con la confirmación →"
+            "Hacer click en **Descargar** (*Download*) → Se descargan los zips → Subirlos a esta app.\n\n"
+            "Para este proyecto sirve tanto el **Extended streaming history** (trae todo tu historial) o el **Account data** (trae último año y tus playlists)."
+            "Se recomienda subir AMBOS zips para tener un análisis más completo, pero con uno solo alcanza para ver tus escuchas."
+            "Los 'Datos de tu cuenta' (Account Data) tardan unos 5 días."
+            "El 'Historial de reproducción extendido' (Extended Streaming History) tarda hasta 30 días.")
+    st.caption("El archivo viaja al servidor donde corre la app (si la corrés en tu compu, es tu compu). "
                "Se procesa en memoria y no se guarda en disco.")
     st.stop()
 
@@ -93,7 +94,7 @@ if st.session_state.get("fuente") != fuente:
             st.stop()
         h.df = con_hora_local(h.df, zona_horaria())
         st.session_state.update(historial=h, fuente=fuente)
-        for k in ("periodo", "rango", "plataformas", "playlists", "colores_pl"):   # filtros que dependen del archivo
+        for k in ("periodo", "rango", "f_desde", "f_hasta", "plataformas", "playlists", "colores_pl"):   # filtros que dependen del archivo
             st.session_state.pop(k, None)
 
 h = st.session_state["historial"]
@@ -107,32 +108,56 @@ else:
 if h.solo_cuenta:
     st.info("Subiste el «Account data» (último año). No trae álbumes, plataformas ni saltos, así que esos paneles no aparecen. "
             "Con el «Extended streaming history» tenés todo tu historial y esos datos.")
+if h.sin_video:
+    st.info("No vinieron los archivos de video del historial extendido (`Streaming_History_Video_*.json`), así que no se "
+            "cuentan los podcasts que escuchaste en formato video ni los videoclips. Los minutos pueden dar menos que en el Wrapped. "
+            "Para incluirlos, subí el .zip completo que te mandó Spotify.")
 
 # ---------- filtros ----------
 INICIO, FIN = TODO["dia"].iloc[0], TODO["dia"].iloc[-1]
 d0, d1 = INICIO.date(), FIN.date()
 
 
+def fijar_rango(a, b):
+    """Deja iguales la barra y las dos fechas exactas."""
+    st.session_state.update(rango=(a, b), f_desde=a, f_hasta=b)
+
+
 def aplicar_periodo():
     p = PERIODOS[st.session_state["periodo"]]
     if st.session_state["periodo"] != "Personalizado":
         desde = d0 if p is None else d1.replace(month=1, day=1) if p == "anio" else d1 - timedelta(days=p)
-        st.session_state["rango"] = (max(desde, d0), d1)
+        fijar_rango(max(desde, d0), d1)
 
 
 def rango_a_mano():
     st.session_state["periodo"] = "Personalizado"
+    fijar_rango(*st.session_state["rango"])
+
+
+def fecha_a_mano(cual):
+    """Fecha exacta escrita a mano. Si «desde» queda después de «hasta», se corre la otra."""
+    a, b = st.session_state["f_desde"], st.session_state["f_hasta"]
+    viejo_a, viejo_b = st.session_state["rango"]
+    a, b = a or viejo_a, b or viejo_b          # si se borra el campo, vuelve a la que estaba
+    if a > b:
+        a, b = (a, a) if cual == "desde" else (b, b)
+    st.session_state["periodo"] = "Personalizado"
+    fijar_rango(a, b)
 
 
 with st.sidebar:
     st.header("Filtros")
-    st.session_state.setdefault("rango", (d0, d1))
+    if "rango" not in st.session_state:
+        fijar_rango(d0, d1)
     st.selectbox("Período", list(PERIODOS), key="periodo", on_change=aplicar_periodo)
     if d0 < d1:
         desde, hasta = st.slider("Fechas", d0, d1, key="rango", format="DD/MM/YYYY", on_change=rango_a_mano)
+        st.date_input("Desde (fecha exacta)", min_value=d0, max_value=d1, key="f_desde", format="DD/MM/YYYY", on_change=fecha_a_mano, args=("desde",))
+        st.date_input("Hasta (fecha exacta)", min_value=d0, max_value=d1, key="f_hasta", format="DD/MM/YYYY", on_change=fecha_a_mano, args=("hasta",))
     else:
         desde, hasta = d0, d1
-    tipo = TIPOS[st.selectbox("Contenido", list(TIPOS))]
+    tipo = TIPOS[st.selectbox("Contenido", list(TIPOS), index=1)]
     min_seg = st.selectbox("Cuenta como reproducción si dura…", list(DURACIONES), index=2, format_func=DURACIONES.get)
     metrica, nombre_m, fmt = METRICAS[st.selectbox("Métrica principal", list(METRICAS))]
     gran, fmt_fecha = GRANOS[st.selectbox("Agrupar tiempo por", list(GRANOS), index=2)]
@@ -140,7 +165,6 @@ with st.sidebar:
     todas = sorted(TODO["plat"].unique())
     plats = st.multiselect("Plataformas", todas, key="plataformas", placeholder="Todas") if len(todas) > 1 else []
     texto = st.text_input("Buscar artista / tema / podcast", placeholder="ej. Daft Punk")
-    ocultos = st.multiselect("Ocultar paneles", [p for ps in PANELES.values() for p in ps], placeholder="Ninguno")
 
 desde, hasta = pd.Timestamp(desde), pd.Timestamp(hasta)
 nombre_min = nombre_m.lower()
@@ -176,43 +200,44 @@ with st.expander("Resumen como imagen"):
     mejores = solo_musica[solo_musica["tema"].isin(an.top(solo_musica, "tema", metrica, 5).index)].drop_duplicates("tema").set_index("tema")
     st.caption("Usa los filtros elegidos. Para bajarla, tocá la cámara que aparece arriba a la derecha de la imagen.")
     st.plotly_chart(gr.tarjeta(
-        "Mi Spotify",
+        "My Own Wrapped",
         [f"{desde:%d/%m/%Y} → {hasta:%d/%m/%Y} ({gr.entero(r['periodo'])} días)", f"Cuenta como reproducción si dura: {DURACIONES[min_seg].split(' (')[0].lower()}"],
         [("Minutos escuchados", gr.entero(r["minutos"])), ("Días con actividad", gr.entero(r["dias"])),
          ("Artistas", gr.entero(solo_musica["artist"].nunique())), ("Canciones", gr.entero(solo_musica["tema"].nunique()))],
         list(an.top(solo_musica, "artist", metrica, 5).index),
         [(mejores.at[t, "track"], mejores.at[t, "artist"] or "") for t in an.top(solo_musica, "tema", metrica, 5).index],
-        f"Spotify Explorer · ranking por {nombre_min}"),
+        f"My Own Wrapped · ranking por {nombre_min}"),
         width="content", theme=None, key="tarjeta", config=gr.config("mi-spotify"))
 
 
 # ---------- paneles ----------
 def panel(nombre, titulo, sub=""):
-    """Tarjeta con título. Devuelve None si la persona ocultó el panel."""
-    if nombre in ocultos:
-        return None
-    c = st.container(key="panel_" + nombre.replace(" ", "_"))
+    """Tarjeta con título."""
+    clave = unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode().replace(" ", "_")   # sin acentos
+    c = st.container(key="panel_" + clave)
     c.markdown(f"**{titulo}**")
     if sub:
         c.caption(sub)
     return c
 
 
-def mostrar(c, fig, tabla, nombre, donde=None):
+def mostrar(c, fig, nombre, donde=None):
     (donde or c).plotly_chart(fig, theme=None, key="fig_" + nombre, config=gr.config("spotify-" + nombre))
-    with c.expander("Ver como tabla"):
-        st.dataframe(tabla, hide_index=True)
 
 
-def tabla(c, t, columnas, vacio, **config):
-    """columnas: nombre interno -> título. Numera las filas desde 1."""
+def tabla(c, t, columnas, vacio, formatos=None):
+    """Tabla fija (no se puede ordenar). columnas: nombre interno -> título. Numera las filas desde 1."""
     if t.empty:
         c.info(vacio)
         return
     t = t[list(columnas)].rename(columns=columnas)
-    t.insert(0, "#", range(1, len(t) + 1))
-    fechas = {k: FECHA for k in t.columns if pd.api.types.is_datetime64_any_dtype(t[k])}
-    c.dataframe(t, hide_index=True, height="content", column_config={"#": st.column_config.NumberColumn(width=40)} | fechas | config)
+    for k in t.columns:
+        if pd.api.types.is_datetime64_any_dtype(t[k]):
+            t[k] = t[k].dt.strftime("%d/%m/%Y")
+        elif t[k].dtype == object:
+            t[k] = t[k].astype(str).str.replace(MARKDOWN, r"\\\1", regex=True)
+    t.insert(0, "\\#", range(1, len(t) + 1))   # escapado: un "#" solo es un título en Markdown
+    c.table(t.style.format(formatos or {}).hide(axis="index"), hide_index=True, border="horizontal")
 
 
 def panel_top(nombre, columna, que):
@@ -223,7 +248,7 @@ def panel_top(nombre, columna, que):
         if s.empty:
             c.info("Sin datos para estos filtros.")
         else:
-            mostrar(c, gr.ranking(s, nombre_m, fmt), s.rename(nombre_m).rename_axis("Nombre").reset_index(), columna)
+            mostrar(c, gr.ranking(s, nombre_m, fmt), columna)
 
 
 def panel_mensual(nombre, titulo, sub, s, titulo_y, f, tope=None):
@@ -231,9 +256,7 @@ def panel_mensual(nombre, titulo, sub, s, titulo_y, f, tope=None):
         if s.empty:
             c.info("El rango elegido cae entero en el arranque de tu historial, donde todo cuenta como nuevo.")
         else:
-            et = s.index.strftime("%m/%Y")
-            mostrar(c, gr.barras(s.index, s.values, titulo_y, f, et, tope),
-                    pd.DataFrame({"Mes": et, titulo_y: s.values}), titulo_y)
+            mostrar(c, gr.barras(s.index, s.values, titulo_y, f, s.index.strftime("%m/%Y"), tope), titulo_y)
 
 
 def entero_pct(v):
@@ -251,12 +274,23 @@ def tab_tops():
         if TODO["album"].notna().any():
             panel_top("Top álbumes", "disco", "álbumes")
     with b:
-        panel_top("Top podcasts", "show", "podcasts")
+        if c := panel("Más canciones distintas", f"Top {n} artistas con más canciones distintas",
+                      "cuántas canciones diferentes escuchaste de cada uno"):
+            s = an.canciones_por_artista(df, n)
+            if s.empty:
+                c.info("Sin datos para estos filtros.")
+            else:
+                mostrar(c, gr.ranking(s, "Canciones distintas", gr.entero), "canciones_distintas")
+    if df["show"].notna().any():   # con «Solo música» no aparece
+        a, _ = st.columns(2)
+        with a:
+            panel_top("Top podcasts", "show", "podcasts")
 
     rk = an.ranking_anual(df, metrica)
     notas = []
     if rk and rk["incompletos"]:
-        notas.append("años incompletos en tus datos: " + ", ".join(map(str, rk["incompletos"])))
+        notas.append("años incompletos: " + ", ".join(map(str, rk["incompletos"]))
+                     + " (el primer o el último año de tu historial cuenta como incompleto si no tiene escuchas en los 12 meses)")
     if rk and rk["omitidos"]:
         notas.append(f"se omite {', '.join(map(str, rk['omitidos']))} (menos de {an.SLOPE_MIN_DIAS} días con datos en tu archivo)")
     if c := panel("Ranking año a año", f"Tu top {an.SLOPE_N} de artistas, año a año", " · ".join(notas)):
@@ -266,12 +300,28 @@ def tab_tops():
             artistas = list(rk["puesto"].index)
             constante = artistas.index(rk["puesto"].notna().sum(axis=1).idxmax())   # arranca con el que está en más años
             seguido = c.selectbox("Seguir a un artista", artistas, index=constante, width=320)
-            t = rk["puesto"].astype("Int64").rename(columns=str).rename_axis("Artista").reset_index()
-            mostrar(c, gr.ranking_anual(rk["puesto"], rk["valor"], seguido, an.SLOPE_N, fmt), t, "anual",
+            mostrar(c, gr.ranking_anual(rk["puesto"], rk["valor"], seguido, an.SLOPE_N, fmt), "anual",
                     donde=c.container(key="deslizable"))   # en celular se desliza de costado
 
+
+def tab_horarios():
+    if c := panel("Día × hora", f"Cuándo escuchás · día × hora · {nombre_min}"):
+        mostrar(c, gr.mapa_calor(an.dia_por_hora(df, metrica), fmt), "calor")
+    a, b = st.columns(2)
+    with a:
+        if c := panel("Por hora del día", f"Por hora del día · {nombre_min}"):
+            mostrar(c, gr.barras(gr.HORAS, an.por_hora(df, metrica).values, nombre_m, fmt), "hora")
+    with b:
+        if c := panel("Por día de la semana", f"Por día de la semana · {nombre_min}"):
+            mostrar(c, gr.barras(gr.DIAS, an.por_dia_semana(df, metrica).values, nombre_m, fmt), "dow")
+    if c := panel("Evolución en el tiempo", f"Evolución en el tiempo · {nombre_min}"):
+        s = an.en_el_tiempo(df, metrica, gran)
+        mostrar(c, gr.barras(s.index, s.values, nombre_m, fmt, s.index.strftime(fmt_fecha), linea=gran in ("dia", "semana")), "tiempo")
+
+
+def tab_descubrimientos():
     if c := panel("Más repetidos en un día", "Temas que más repetiste en un mismo día", "cuenta reproducciones según el filtro de duración mínima"):
-        tabla(c, an.repetidos_en_un_dia(df, max(n, 10)), {"tema": "Tema", "dia": "Fecha", "veces": "Reproducciones"},
+        tabla(c, an.repetidos_en_un_dia(df, n), {"tema": "Tema", "dia": "Fecha", "veces": "Reproducciones"},
               "Ningún tema se repitió en un mismo día con estos filtros.")
     a, b = st.columns(2)
     with a:
@@ -283,29 +333,6 @@ def tab_tops():
             seguido_de = an.en_rango(TODO[TODO["ms"] >= min_seg * 1000], desde, hasta)
             tabla(c, an.loops(df, seguido_de, n), {"tema": "Tema", "dia": "Fecha", "veces": "Veces seguidas"},
                   "No hay temas escuchados dos veces seguidas con estos filtros.")
-
-
-def tab_horarios():
-    if c := panel("Día × hora", f"Cuándo escuchás · día × hora · {nombre_min}"):
-        z = an.dia_por_hora(df, metrica)
-        mostrar(c, gr.mapa_calor(z, fmt), z.set_axis(gr.HORAS, axis=1).set_axis(gr.DIAS).rename_axis("Día").round(1).reset_index(), "calor")
-    a, b = st.columns(2)
-    with a:
-        if c := panel("Por hora del día", f"Por hora del día · {nombre_min}"):
-            s = an.por_hora(df, metrica)
-            mostrar(c, gr.barras(gr.HORAS, s.values, nombre_m, fmt), pd.DataFrame({"Hora": gr.HORAS, nombre_m: s.values}), "hora")
-    with b:
-        if c := panel("Por día de la semana", f"Por día de la semana · {nombre_min}"):
-            s = an.por_dia_semana(df, metrica)
-            mostrar(c, gr.barras(gr.DIAS, s.values, nombre_m, fmt), pd.DataFrame({"Día": gr.DIAS, nombre_m: s.values}), "dow")
-    if c := panel("Evolución en el tiempo", f"Evolución en el tiempo · {nombre_min}"):
-        s = an.en_el_tiempo(df, metrica, gran)
-        et = s.index.strftime(fmt_fecha)
-        mostrar(c, gr.barras(s.index, s.values, nombre_m, fmt, et, linea=gran in ("dia", "semana")),
-                pd.DataFrame({"Período": et, nombre_m: s.values}), "tiempo")
-
-
-def tab_evolucion():
     if c := panel("Obsesiones", "Obsesiones: los que tuvieron un pico y se apagaron",
                   f"más de la mitad de todo lo que lo escuchaste pasó en ≤ {an.OBS_SEMANAS} semanas (mín. {an.OBS_MIN} reproducciones en ese pico)"):
         por = c.segmented_control("Ver obsesiones por", ["Artistas", "Temas"], default="Artistas", required=True, label_visibility="collapsed")
@@ -313,8 +340,7 @@ def tab_evolucion():
         t["en_curso"] = t["en_curso"].map({True: "todavía en curso", False: ""})
         tabla(c, t, {"nombre": por[:-1], "desde": "Desde", "hasta": "Hasta", "pico": "Reproducciones en el pico",
                      "parte": "% de todas sus escuchas", "en_curso": "Estado"},
-              "No encontré obsesiones con estos filtros.",
-              **{"% de todas sus escuchas": st.column_config.NumberColumn(format="%.0f%%")})
+              "No encontré obsesiones con estos filtros.", {"% de todas sus escuchas": "{:.0f}%"})
     a, b = st.columns(2)
     with a:
         panel_mensual("Fidelidad a tu top", f"Fidelidad: cuánto se llevan tus {n} artistas más escuchados de cada mes",
@@ -332,35 +358,12 @@ def tab_evolucion():
         if c := panel("Vida útil", "Vida útil de tus artistas",
                       f"meses entre la primera y la última vez que lo escuchaste (mín. {an.VIDA_MIN} reproducciones)"):
             tabla(c, an.vida_util(df, n), {"artista": "Artista", "primera": "Primera", "ultima": "Última", "meses": "Meses"},
-                  f"Ningún artista llega a {an.VIDA_MIN} reproducciones con estos filtros.",
-                  Meses=st.column_config.NumberColumn(format="%.1f"))
+                  f"Ningún artista llega a {an.VIDA_MIN} reproducciones con estos filtros.", {"Meses": "{:.1f}"})
     with b:
         if c := panel("Abandonados", "Artistas que abandonaste",
                       f"al menos {an.VIDA_MIN} escuchas y ninguna en los últimos {an.ABANDONO_DIAS} días del rango"):
             tabla(c, an.abandonados(df, n), {"artista": "Artista", "plays": "Reproducciones", "ultima": "Última vez", "hace": "Hace (días)"},
                   "No abandonaste a nadie: ningún artista con suficientes escuchas dejó de sonar.")
-
-
-def tab_otros():
-    if TODO["has_skip"].any() and (c := panel("Artistas que más salteás", "Artistas que más salteás",
-                                              f"mínimo {an.SKIP_MIN} reproducciones · salteado = pasaste con el botón siguiente")):
-        s = an.mas_salteados(df_saltos, n)
-        if s.empty:
-            c.info(f"Ningún artista llega a {an.SKIP_MIN} reproducciones con estos filtros.")
-        else:
-            mostrar(c, gr.ranking(s, "% salteados", gr.pct), s.rename("% salteados").rename_axis("Artista").reset_index(), "salteados")
-    if c := panel("Panel personalizado", "Panel personalizado"):
-        vistas = {"Temas únicos por artista": ("temas_artista", "Temas únicos", "Artista"),
-                  "Temas únicos por año": ("temas_anio", "Temas únicos", "Año"),
-                  "Artistas únicos por año": ("artistas_anio", "Artistas únicos", "Año")}
-        vista, que, eje = vistas[c.selectbox("Ver", list(vistas), width=320)]
-        s = an.unicos(df, vista, n)
-        if s.empty:
-            c.info("Sin datos con estos filtros.")
-        else:
-            fig = (gr.ranking(s, que, gr.entero) if vista == "temas_artista"
-                   else gr.barras([str(a) for a in s.index], s.values, que, gr.entero))
-            mostrar(c, fig, s.rename(que).rename_axis(eje).reset_index(), "personalizado")
 
 
 def tab_playlists():
@@ -387,14 +390,15 @@ def tab_playlists():
         c.info("Elegí al menos una playlist.")
         return
     t = an.playlists_por_mes(df, h.playlists, elegidas, metrica, desde, hasta)
-    mostrar(c, gr.lineas(t, colores, nombre_m, fmt), t.round(1).set_axis(t.index.strftime("%m/%Y")).rename_axis("Mes").reset_index(), "playlists")
+    mostrar(c, gr.lineas(t, colores, nombre_m, fmt), "playlists")
 
 
 # Solo se calcula la pestaña elegida, así los filtros responden rápido
-pestana = st.segmented_control("Sección", list(PANELES), default="Tops", required=True, label_visibility="collapsed", key="pestana")
-{"Tops": tab_tops, "Horarios": tab_horarios, "Evolución": tab_evolucion, "Otros": tab_otros, "Playlists": tab_playlists}[pestana]()
+pestana = st.segmented_control("Sección", ["Tops", "Horarios", "Descubrimientos", "Playlists"], default="Tops", required=True, label_visibility="collapsed", key="pestana")
+{"Tops": tab_tops, "Horarios": tab_horarios, "Descubrimientos": tab_descubrimientos, "Playlists": tab_playlists}[pestana]()
 
 st.caption(f"Fechas y horas en la zona horaria de tu dispositivo ({zona_horaria()}). En esta versión los datos se procesan en la "
            "memoria del servidor donde corre la app y no se guardan en disco. Si querés que nada salga de tu dispositivo, usá la versión HTML.")
-st.caption("Proyecto personal con fines educativos, sin fines comerciales. No está afiliado a Spotify ni respaldado por Spotify; "
+st.caption("Proyecto personal con fines educativos, sin fines comerciales. Autor: Isidro Perasso. Para consultas comunicarse a "
+           "iperasso@itba.edu.ar. No está afiliado a Spotify ni respaldado por Spotify; "
            "“Spotify” es una marca de Spotify AB.")

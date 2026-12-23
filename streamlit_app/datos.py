@@ -1,6 +1,8 @@
 """Lectura del .zip de Spotify: de los archivos subidos a un DataFrame limpio.
 
-Solo se leen las columnas de COLUMNAS. La IP y el nombre de usuario que trae el archivo se descartan al abrirlo.
+Del Extended se leen los archivos de audio y también los de video (Streaming_History_Video_*.json): ahí Spotify guarda
+los podcasts que se reproducen como video y los videoclips. Cada registro trae el tema o el episodio, así que se
+clasifica igual que el audio. Solo se leen las columnas de COLUMNAS. La IP y el nombre de usuario que trae el archivo se descartan al abrirlo.
 """
 import io
 import json
@@ -27,6 +29,7 @@ class Historial:
     playlists_album: int = 0          # playlists ocultas por ser un solo disco
     ignorados: list[str] = field(default_factory=list)
     solo_cuenta: bool = False         # True si el historial sale del "Account data"
+    sin_video: bool = False           # True si hay Extended pero no vinieron sus archivos de video
 
 
 def plataforma(p) -> str:
@@ -53,7 +56,7 @@ def clave_tema(tema, artista) -> str:
 def _sirve(nombre: str) -> bool:
     base = nombre.rsplit("/", 1)[-1].lower()
     return (base.endswith(".json") and bool(re.search("streaminghistory|streaming_history|playlist", base))
-            and "video" not in nombre.lower() and "__MACOSX" not in nombre)
+            and "__MACOSX" not in nombre)
 
 
 def _leer_jsons(archivos, ignorados: list[str]):
@@ -152,7 +155,7 @@ def _playlists(objetos: list[dict]) -> tuple[pd.DataFrame, int]:
     return df, de_album
 
 
-def _armar(ext: list[dict], cuenta: list[dict], playlists: list[dict], ignorados: list[str]) -> Historial:
+def _armar(ext: list[dict], cuenta: list[dict], playlists: list[dict], ignorados: list[str], hay_video=True) -> Historial:
     df, omitidos = _extendido(ext) if ext else _cuenta(cuenta)
     df = df.dropna(subset=["t"])
     df = df.assign(_id=df["uri"].fillna(df["track"]).fillna(df["episode"])).drop_duplicates(["t", "_id", "ms"])
@@ -164,13 +167,14 @@ def _armar(ext: list[dict], cuenta: list[dict], playlists: list[dict], ignorados
     df["busqueda"] = (artista + " " + df["track"].fillna("") + " " + df["show"].fillna("") + " "
                       + df["album"].fillna("") + " " + df["episode"].fillna("")).str.lower()
     pl, de_album = _playlists(playlists)
-    return Historial(df, pl, omitidos, de_album, ignorados, solo_cuenta=not ext)
+    return Historial(df, pl, omitidos, de_album, ignorados, solo_cuenta=not ext, sin_video=bool(ext) and not hay_video)
 
 
 def cargar(archivos: list[tuple[str, bytes]]) -> Historial:
     """archivos: lista de (nombre, contenido). Si hay Extended, se ignora el historial del Account data."""
-    ext, cuenta, playlists, ignorados = [], [], [], []
+    ext, cuenta, playlists, ignorados, hay_video = [], [], [], [], False
     for nombre, obj in _leer_jsons(archivos, ignorados):
+        hay_video |= "video" in nombre.lower()
         if "playlist" in nombre.lower():
             if isinstance(obj, dict) and isinstance(obj.get("playlists"), list):
                 playlists.append(obj)
@@ -182,7 +186,7 @@ def cargar(archivos: list[tuple[str, bytes]]) -> Historial:
                 cuenta += registros
     if not ext and not cuenta:
         return Historial(pd.DataFrame(), pd.DataFrame(), ignorados=ignorados)
-    return _armar(ext, cuenta, playlists, ignorados)
+    return _armar(ext, cuenta, playlists, ignorados, hay_video)
 
 
 def con_hora_local(df: pd.DataFrame, zona: str) -> pd.DataFrame:
