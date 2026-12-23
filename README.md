@@ -17,9 +17,9 @@ No hace falta crear una cuenta. Si querés verla antes de pedir tus datos, tocá
 ## Cómo pedir tus datos a Spotify
 
 1. Entrá a spotify.com → **Cuenta** → **Seguridad y privacidad** → **Privacidad de la cuenta** → **Descarga tus datos**.
-2. Marcá **Datos de tu cuenta** (*Account data*) y **Historial de reproducción extendido** (*Extended streaming history*).
+2. Marcá **Datos de tu cuenta** (*Account data*) e **Historial de reproducción extendido** (*Extended streaming history*).
 3. Tocá **Solicitar datos** y confirmá desde el mail que te manda Spotify.
-4. Cuando llegue el mail con la descarga, bajá los `.zip` y subilos a la app tal como vienen.
+4. Cuando llegue el mail con la descarga, bajá los `.zip` y subilos a la app tal como vienen. No hace falta extraer los archivos. Subí directamente el .zip.
 
 | Archivo | Qué trae | Cuánto tarda |
 |---|---|---|
